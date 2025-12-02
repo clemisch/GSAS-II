@@ -279,7 +279,9 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
     chisq0 = None
     Lastshft = None
     IfOK = True
+    iters = 0
     while True:
+        print(f">>> RefineCore iters : {iters}")
         G2mv.Map2Dict(parmDict,varyList)
         begin = time.time()
         values =  np.array(G2stMth.Dict2Values(parmDict, varyList))
@@ -303,6 +305,27 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
             ncyc = int(result[2]['nfev']/2)
             result[2]['num cyc'] = ncyc
             if refPlotUpdate is not None: refPlotUpdate(Histograms)   # update plot after completion
+
+        elif "scipy-lm" in Controls['deriv type']:
+
+
+
+            result = so.least_squares(
+                G2stMth.errRefine,
+                values,
+                method="lm",
+                jac=G2stMth.dervRefine,
+                full_output=True,
+                ftol=Ftol,
+                col_deriv=True,
+                factor=Factor,
+                args=(
+                    [Histograms, Phases, restraintDict, rigidbodyDict], 
+                    parmDict, histDict1, varyList, calcControls, pawleyLookup, dlg
+                )
+            )
+
+
         elif 'analytic Hessian' in Controls['deriv type']:
             Lamda = Controls.get('Marquardt',-3)
             maxCyc = Controls['max cyc']
@@ -434,6 +457,8 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
                         G2fil.G2Print ('Removing parameter: '+varyList[ipvt-1])
                         del(varyList[ipvt-1])
                         break
+        iters += 1
+
     if IfOK:
         if CheckLeBail(Phases):   # only needed for LeBail extraction
             G2stMth.errRefine([],[Histograms,Phases,restraintDict,rigidbodyDict],
