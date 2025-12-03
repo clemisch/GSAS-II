@@ -285,6 +285,7 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
         G2mv.Map2Dict(parmDict,varyList)
         begin = time.time()
         values =  np.array(G2stMth.Dict2Values(parmDict, varyList))
+   
         if np.any(np.isnan(values)):
             raise G2obj.G2Exception('ERROR - nan found in LS parameters - use Calculate/View LS parms to locate')
         # test code to compute GOF and save for external repeat
@@ -307,23 +308,21 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
             if refPlotUpdate is not None: refPlotUpdate(Histograms)   # update plot after completion
 
         elif "scipy-lm" in Controls['deriv type']:
-
-
-
             result = so.least_squares(
-                G2stMth.errRefine,
-                values,
-                method="lm",
+                fun=G2stMth.errRefine,
+                x0=values,
                 jac=G2stMth.dervRefine,
-                full_output=True,
                 ftol=Ftol,
-                col_deriv=True,
-                factor=Factor,
+                method='lm',
                 args=(
-                    [Histograms, Phases, restraintDict, rigidbodyDict], 
+                    [Histograms, Phases, restraintDict, rigidbodyDict],
                     parmDict, histDict1, varyList, calcControls, pawleyLookup, dlg
                 )
             )
+            ncyc = int(result[2]['nfev']/2)
+            result[2]['num cyc'] = ncyc
+
+
 
 
         elif 'analytic Hessian' in Controls['deriv type']:
@@ -351,6 +350,7 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
                 covMatrix = []
                 sig = len(varyList)*[None,]
                 break
+      
         elif 'Hessian SVD' in Controls['deriv type']:
             maxCyc = Controls['max cyc']
             result = G2mth.HessianSVD(G2stMth.errRefine,values,Hess=G2stMth.HessRefine,ftol=Ftol,xtol=Xtol,maxcyc=maxCyc,Print=ifPrint,
@@ -364,6 +364,7 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
             ncyc = result[2]['num cyc']+1
             if 'chisq0' in result[2] and chisq0 is None:
                 chisq0 = result[2]['chisq0']
+     
         else:           #'numeric'
             maxCyc = Controls.get('max cyc',1)
             result = so.leastsq(G2stMth.errRefine,values,full_output=True,ftol=Ftol,epsfcn=1.e-8,factor=Factor,
@@ -373,6 +374,7 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
             if len(varyList):
                 ncyc = int(result[2]['nfev']/len(varyList))
             if refPlotUpdate is not None: refPlotUpdate(Histograms)   # update plot
+
         #table = dict(zip(varyList,zip(values,result[0],(result[0]-values))))
         #for item in table: print(item,table[item])               #useful debug - are things shifting?
         runtime = time.time()-begin
@@ -390,10 +392,12 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
         Rvals['GOF'] = np.sqrt(Rvals['chisq']/(Histograms['Nobs']+Rvals['RestraintTerms']-len(varyList)))
         printFile.write(' Number of function calls: %d No. of observations: %d No. of parameters: %d User rejected: %d Sp. gp. extinct: %d\n'%  \
             (result[2]['nfev'],Histograms['Nobs'],len(varyList),Histograms['Nrej'],Histograms['Next']))
+   
         if ncyc:
             printFile.write(' Refinement time = %8.3fs, %8.3fs/cycle, for %d cycles\n'%(runtime,runtime/ncyc,ncyc))
         printFile.write(' wR = %7.2f%%, chi**2 = %12.6g, GOF = %6.2f\n'%(Rvals['Rwp'],Rvals['chisq'],Rvals['GOF']))
         sig = len(varyList)*[None,]
+     
         if 'None' in str(type(result[1])) and ifSeq:    #this bails out of a sequential refinement on singular matrix
             IfOK = False
             covMatrix = []
@@ -410,10 +414,12 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
                     if not np.sum(result[2]['fjac'],axis=1)[i]:
                         G2fil.G2Print('Bad parameter: '+varyList[ipvt-1],mode='warn')
             break
+  
         IfOK = True
         if not len(varyList) or not maxCyc:
             covMatrix = []
             break
+    
         try:
             covMatrix = result[1]*Rvals['GOF']**2
             sig = np.sqrt(np.diag(covMatrix))
@@ -428,6 +434,7 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
             # report on refinement issues. Result in Rvals['msg']
             ReportProblems(result,Rvals,varyList)
             break                   #refinement succeeded - finish up!
+   
         except TypeError:
             # if we get here, no result[1] (covar matrix) was returned or other calc error: refinement failed
             IfOK = False
@@ -449,6 +456,7 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
                 ReportProblems(result,Rvals,varyList)
                 # process singular variables
                 if dlg: break # refining interactively
+       
             else:
                 G2fil.G2Print ('**** Refinement failed - singular matrix ****',mode='error')
                 Ipvt = result[2]['ipvt']
@@ -457,6 +465,7 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
                         G2fil.G2Print ('Removing parameter: '+varyList[ipvt-1])
                         del(varyList[ipvt-1])
                         break
+     
         iters += 1
 
     if IfOK:
@@ -464,8 +473,10 @@ def RefineCore(Controls,Histograms,Phases,restraintDict,rigidbodyDict,parmDict,h
             G2stMth.errRefine([],[Histograms,Phases,restraintDict,rigidbodyDict],
                 parmDict,histDict1,[],calcControls,pawleyLookup,dlg)
         G2stMth.GetFobsSq(Histograms,Phases,parmDict,calcControls)
+
     if chisq0 is not None:
         Rvals['GOF0'] = np.sqrt(chisq0/(Histograms['Nobs']-len(varyList)))
+
     return IfOK,Rvals,result,covMatrix,sig,Lastshft
 
 def Refine(GPXfile,dlg=None,makeBack=True,refPlotUpdate=None,newLeBail=False,allDerivs=False):
